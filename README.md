@@ -1,141 +1,128 @@
-# Projeto Culling Games (cg)
+# Desafio de navegação autônoma
 
-Este documento fornece um tutorial sobre como construir, executar e interagir
-com o projeto Culling Games ROS 2.
+## Estrutura do projeto
 
-## 1. Construindo o Workspace
-
-Antes de executar qualquer parte do projeto, você precisa construir os pacotes.
-Navegue até a raiz do workspace e execute:
-
-```bash
-colcon build
+```text
+.
+├── solucao/
+│   └── navigation_with_map.py
+├── docs/
+│   └── prints/
+├── src/
+│   ├── cg/
+│   ├── cg_interfaces/
+│   └── cg_teleop/
+└── lobotomy_kaisen/
 ```
 
-Este comando irá compilar todos os pacotes (`cg`, `cg_interfaces`, `cg_teleop`).
-Lembre-se de "source" o workspace em qualquer novo terminal que você abrir:
+- [`solucao/navigation_with_map.py`](solucao/navigation_with_map.py) lê o mapa,
+  encontra a menor rota com BFS e envia os movimentos ao simulador.
+- `src/` reúne o simulador (`cg`), as mensagens e os serviços ROS 2
+  (`cg_interfaces`) e o controle manual (`cg_teleop`).
+- `lobotomy_kaisen/` guarda as imagens usadas pelo simulador.
+- `docs/prints/` reúne as capturas do teste da Parte 1.
+
+[Como testar a Parte 1](#como-testar-a-parte-1)
+
+## Diário de desenvolvimento
+
+### Lendo o mapa
+
+A primeira coisa foi entender o que o simulador devolve. O `/get_map`
+entrega uma lista com todas as células. Com a largura do mapa, o script
+descobre a linha e a coluna de cada item. Daí saem a posição do robô,
+a posição do alvo e as células por onde ele pode passar.
+
+### Encontrando o menor caminho
+
+Usei busca em largura (BFS) porque todos os movimentos custam um passo.
+A fila mantém as células na ordem em que foram descobertas. Quando a
+busca explora uma célula a certa distância da origem, coloca suas vizinhas
+livres e ainda não visitadas no fim da fila, um passo mais longe. Assim,
+a busca percorre as distâncias em ordem crescente. Se houvesse um caminho
+mais curto até o alvo, ele teria aparecido em uma camada anterior.
+
+Na primeira visita a cada célula, o dicionário guarda a célula anterior
+e o movimento usado para chegar nela. Para montar a rota, o script começa
+no alvo, anota o movimento e volta para a célula anterior. Repete isso
+até chegar à origem. Como os comandos foram anotados do último para o
+primeiro, o script inverte a lista antes de executar a rota.
+
+### Fazendo o robô andar
+
+Com a rota pronta, o script usa `/move_command` para enviar um passo por
+vez. A primeira versão esperava pelo serviço a cada chamada. Ficou mais
+simples esperar pelos serviços no começo, conferir se cada comando foi
+aceito e comparar a posição final com a do alvo.
+
+### Deixando o código mais fácil de ler
+
+Cada função tem um comentário curto em português explicando seu papel.
+
+### Testando com a janela aberta
+
+O primeiro teste foi no `test.csv`. O robô chegou em 25 passos, mas na
+tela parecia que ele só ia até o ponto vermelho. O caminho tinha uma
+curva só. Para a demonstração, troquei para `10.csv`, que tem corredores
+e exige 48 passos com 18 mudanças de direção.
+
+Com meio segundo por passo, o teste ficou demorado. Com 0,2 segundo ainda
+ficou lento, e com 0,05 segundo mal dava tempo de acompanhar. Fiquei com
+0,125 segundo por passo. Assim deu para ver as curvas e a rota levou
+cerca de 6,5 segundos.
+
+As capturas abaixo mostram o início, o robô após 24 movimentos e a chegada
+em 48 movimentos. Na última imagem, o robô azul ocupa a célula do alvo.
+
+| Início | Após 24 movimentos | Chegada |
+| --- | --- | --- |
+| ![Robô azul na origem e alvo vermelho no labirinto](docs/prints/10-inicio.png) | ![Robô azul no corredor após 24 movimentos](docs/prints/10-percurso.png) | ![Robô azul na célula do alvo após 48 movimentos](docs/prints/10-chegada.png) |
+
+### Como testar a Parte 1
+
+Com o ROS 2 carregado, rode `colcon build` na raiz do repositório. Abra dois
+terminais nessa pasta e rode `source install/setup.bash` em ambos.
+No primeiro, abra um labirinto com corredores:
 
 ```bash
-source install/setup.bash
+ros2 run cg maze --map 10.csv
 ```
 
-## 2. Executando o Jogo
-
-O jogo principal é uma janela Pygame que exibe o labirinto e o movimento do
-robô.
-
-Para iniciar o jogo, execute o seguinte comando em um terminal:
+No segundo, execute a navegação:
 
 ```bash
-ros2 run cg maze
+python3 solucao/navigation_with_map.py
 ```
 
-### Opções de Carregamento do Labirinto
+Em `10.csv`, o robô chega à célula `(14, 14)` em **48 movimentos**, com uma
+pausa de 0,125 segundo entre os passos. Após confirmar a chegada, o script
+grava a origem, o alvo, a quantidade de movimentos e a sequência de comandos
+em `rota.json`. As coordenadas seguem a ordem `[linha, coluna]`, começando
+em zero. O arquivo pode ser usado na comparação com o mapa da Parte 2.
 
-Você pode especificar como o labirinto é carregado usando argumentos adicionais:
+A busca em largura (BFS) usa uma fila para explorar as células por distância
+crescente e guarda o movimento usado na primeira visita a cada célula. Como
+cada movimento ortogonal custa um passo, a primeira rota encontrada até o
+alvo tem comprimento mínimo. Para uma grade de `L` linhas e `C` colunas, tempo
+e memória são `O(L × C)` no pior caso.
 
-*   **Carregar um Labirinto Aleatório (Padrão):** Se nenhum argumento for fornecido, o jogo selecionará um labirinto aleatório do diretório `src/cg/maps`.
-    ```bash
-    ros2 run cg maze
-    ```
-*   **Carregar um Labirinto Específico:** Para carregar um labirinto pelo nome do arquivo (por exemplo, `test.csv`):
-    ```bash
-    ros2 run cg maze -- --map test.csv
-    ```
-*   **Gerar um Novo Labirinto:** Para gerar um novo labirinto aleatório e usá-lo imediatamente (esta opção tem precedência sobre `--map`):
-    ```bash
-    ros2 run cg maze -- --generate
-    ```
+### Guardando o resultado
 
-## 3. Controlando o Robô
+Só ver o robô chegar deixava uma dúvida para a próxima etapa. Como
+comparar o caminho depois que o robô montar o próprio mapa? A solução foi
+salvar a origem, o alvo e os movimentos em JSON após confirmar a chegada.
+No `10.csv`, o arquivo registrou os 48 passos até `(14, 14)`.
 
-Existem duas maneiras de controlar o robô: usando o nó de teleoperação fornecido
-ou enviando chamadas de serviço.
+Também foi feita uma conferência nos 11 mapas. Uma segunda busca partiu
+do alvo e contou quantas camadas precisava percorrer até a origem. Essa
+distância bateu com o tamanho da rota em todos eles. Cada passo também
+foi conferido no CSV. Num caso separado, com o alvo isolado, a busca
+informou que não havia caminho.
 
-### Método A: Usando o Nó de Teleoperação por Teclado
+### Organizando a entrega
 
-Esta é a maneira mais fácil de jogar.
-
-1.  Em um **terminal separado** (enquanto o comando `ros2 run cg maze` ainda
-    estiver em execução), inicie o nó de teleoperação:
-    ```bash
-    ros2 run cg_teleop teleop_keyboard
-    ```
-2.  O terminal exibirá as teclas de atalho. Use as seguintes teclas neste
-    terminal para mover o robô na janela do jogo:
-    *   **Cima:** `w`, `k`, ou a tecla Seta para Cima
-    *   **Baixo:** `s`, `j`, ou a tecla Seta para Baixo
-    *   **Esquerda:** `a`, `h`, ou a tecla Seta para Esquerda
-    *   **Direita:** `d`, `l`, ou a tecla Seta para Direita
-
-### Método B: Enviando Chamadas de Serviço Manuais
-
-Você também pode enviar comandos de movimento individuais usando o serviço
-`/move_command`. Isso é útil para scripts ou depuração.
-
-Para mover o robô um passo, use o comando `ros2 service call`. Por exemplo, para
-mover para cima:
-
-```bash
-ros2 service call /move_command cg_interfaces/srv/MoveCmd "{direction: 'up'}"
-```
-
-Substitua `'up'` por `'down'`, `'left'` ou `'right'` para outras direções.
-
-## 4. Sensoriamento do Ambiente
-
-O robô publica continuamente seus arredores imediatos em um tópico. Isso simula
-dados de sensores, mostrando o que está nas 8 células adjacentes (incluindo
-diagonais).
-
-*   **Tópico:** `/culling_games/robot_sensors`
-*   **Tipo de Mensagem:** `cg_interfaces/msg/RobotSensors`
-
-Para ver esses dados em tempo real, abra um novo terminal e execute:
-
-```bash
-ros2 topic echo /culling_games/robot_sensors
-```
-
-Você verá um fluxo de mensagens mostrando o que está nas células `up`, `down`,
-`left`, `right`, `up_left`, etc., em relação ao robô.
-
-## 5. Reiniciando o Jogo
-
-O serviço `/reset` permite reiniciar o tabuleiro do jogo. Ele suporta dois
-modos.
-
-### Reiniciando o Labirinto Atual
-
-Se você quiser tentar o *mesmo* labirinto novamente desde o início.
-
-*   **Com Teleoperação:** Pressione a tecla `r` no terminal `cg_teleop`.
-*   **Comando Manual:**
-    ```bash
-    ros2 service call /reset cg_interfaces/srv/Reset "{is_random: false}"
-    ```
-
-### Carregando um Novo Labirinto Aleatório
-
-Se você quiser um novo desafio com um labirinto novo e selecionado
-aleatoriamente.
-
-*   **Com Teleoperação:** Pressione a tecla `n` no terminal `cg_teleop`.
-*   **Comando Manual:**
-    ```bash
-    ros2 service call /reset cg_interfaces/srv/Reset "{is_random: true}"
-    ```
-A resposta do serviço informará o nome do arquivo do novo labirinto que foi
-carregado.
-
-## 6. Obtendo os Dados Completos do Labirinto
-
-Se você quiser obter o layout de todo o labirinto atual (por exemplo, para
-construir um mapa externo), você pode usar o serviço `/get_map`.
-
-```bash
-ros2 service call /get_map cg_interfaces/srv/GetMap
-```
-
-Isso retornará uma representação "achatada" da grade do labirinto e suas
-dimensões.
+Quando abri o projeto inteiro no VS Code, foi difícil achar de cara onde
+começava a atividade. Por isso, os scripts e as instruções ficaram em
+`solucao/`. A Parte 1 passou a rodar com `python3` depois de carregar o
+ambiente do simulador. O novo comando foi testado de novo no `10.csv` e
+gerou a mesma rota e o JSON.
