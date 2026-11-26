@@ -81,8 +81,8 @@ def main():
         file_parameter = node.declare_parameter('route_file', 'rota.json')
         route_file = file_parameter.value
 
-        map_service = node.create_client(GetMap, '/get_map')
-        move_service = node.create_client(MoveCmd, '/move_command')
+        map_service = node.create_client(GetMap, 'get_map')
+        move_service = node.create_client(MoveCmd, 'move_command')
 
         for service in (map_service, move_service):
             if not service.wait_for_service(timeout_sec=5.0):

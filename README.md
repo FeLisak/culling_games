@@ -5,6 +5,7 @@
 ```text
 .
 ├── solucao/
+│   ├── choose_map.py
 │   └── navigation_with_map.py
 ├── docs/
 │   └── prints/
@@ -15,6 +16,8 @@
 └── lobotomy_kaisen/
 ```
 
+- [`solucao/choose_map.py`](solucao/choose_map.py) lista os mapas no terminal
+  e abre o escolhido para testar a navegação.
 - [`solucao/navigation_with_map.py`](solucao/navigation_with_map.py) lê o mapa,
   encontra a menor rota com BFS e envia os movimentos ao simulador.
 - `src/` reúne o simulador (`cg`), as mensagens e os serviços ROS 2
@@ -80,15 +83,20 @@ em 48 movimentos. Na última imagem, o robô azul ocupa a célula do alvo.
 
 ### Como testar a Parte 1
 
-Com o ROS 2 carregado, rode `colcon build` na raiz do repositório. Abra dois
-terminais nessa pasta e rode `source install/setup.bash` em ambos.
-No primeiro, abra um labirinto com corredores:
+Com o ROS 2 carregado, rode `colcon build` na raiz do repositório para
+compilar o workspace pela primeira vez. Depois, a cada novo terminal,
+carregue o workspace e abra o menu:
 
 ```bash
-ros2 run cg maze --map 10.csv
+source install/setup.bash
+python3 solucao/choose_map.py
 ```
 
-No segundo, execute a navegação:
+Digite o número do mapa que quer usar. O menu lê os arquivos instalados
+com o simulador, abre o mapa escolhido e inicia a navegação. Depois de
+ver a chegada, feche a janela para voltar ao terminal. Se já tiver aberto
+o simulador manualmente, ainda dá para rodar a busca em outro terminal
+com o mesmo ambiente ROS 2:
 
 ```bash
 python3 solucao/navigation_with_map.py
@@ -126,3 +134,10 @@ começava a atividade. Por isso, os scripts e as instruções ficaram em
 `solucao/`. A Parte 1 passou a rodar com `python3` depois de carregar o
 ambiente do simulador. O novo comando foi testado de novo no `10.csv` e
 gerou a mesma rota e o JSON.
+
+### Escolhendo o mapa no terminal
+
+Até aqui, o teste usava dois terminais e o nome do mapa ia no comando do
+simulador. O menu passou a mostrar os CSV disponíveis e a abrir o mapa
+escolhido antes de iniciar a mesma busca. Assim dá para repetir o teste
+com outro labirinto a partir de um comando.
