@@ -121,10 +121,16 @@ def main():
 
         move_count = len(route)
         moves_text = ' '.join(route)
+        wall_count = cell_count - len(walkable)
+        logger.info(
+            f'Mapa: {rows} linhas x {cols} colunas, '
+            f'{len(walkable)} células transitáveis e {wall_count} paredes.'
+        )
+        logger.info(f'Origem: {start}. Alvo: {target}.')
         logger.info(f'Rota mínima ({move_count} movimentos): {moves_text}')
 
         position = start
-        for direction in route:
+        for step, direction in enumerate(route, start=1):
             if delay > 0:
                 sleep(delay)
 
@@ -134,6 +140,7 @@ def main():
                 raise RuntimeError(f'Movimento {direction} falhou')
 
             position = tuple(result.robot_pos)
+            logger.info(f'Passo {step}/{move_count}: {direction} -> {position}')
 
         if position != target:
             raise RuntimeError(

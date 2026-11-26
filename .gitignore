@@ -166,3 +166,4 @@ cython_debug/
 # Metadados do macOS e arquivos gerados na demonstração
 .DS_Store
 /rota.json
+/mapa.json

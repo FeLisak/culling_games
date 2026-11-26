@@ -1,40 +1,48 @@
 # Desafio de navegação autônoma
 
-## Estrutura do projeto
+## Onde ficou cada coisa
 
 ```text
-.
-├── solucao/
-│   ├── choose_map.py
-│   └── navigation_with_map.py
-├── docs/
-│   └── prints/
-├── src/
-│   ├── cg/
-│   ├── cg_interfaces/
-│   └── cg_teleop/
-└── lobotomy_kaisen/
+solucao/
+├── navigation_with_map.py  # Parte 1: calcula e executa a menor rota
+├── maze_mapping.py         # Parte 2: monta o mapa e repete a rota
+└── choose_map.py           # Menu para escolher o mapa da Parte 1
+docs/prints/                # Imagens dos testes
+src/                        # Pacotes do simulador
 ```
 
-- [`solucao/choose_map.py`](solucao/choose_map.py) lista os mapas no terminal
-  e abre o escolhido para testar a navegação.
-- [`solucao/navigation_with_map.py`](solucao/navigation_with_map.py) lê o mapa,
-  encontra a menor rota com BFS e envia os movimentos ao simulador.
-- `src/` reúne o simulador (`cg`), as mensagens e os serviços ROS 2
-  (`cg_interfaces`) e o controle manual (`cg_teleop`).
-- `lobotomy_kaisen/` guarda as imagens usadas pelo simulador.
-- `docs/prints/` reúne as capturas do teste da Parte 1.
+## Como rodei o projeto
 
-[Como testar a Parte 1](#como-testar-a-parte-1)
+Usei Ubuntu 24.04 com ROS 2 Jazzy. Para quem já tem o Jazzy,
+o Pygame é o que abre a janela do labirinto. Os outros pacotes abaixo
+servem para rodar o `colcon build` e gerar os serviços que os scripts usam.
+Para instalar o Jazzy do zero, siga o [guia do ROS 2](https://docs.ros.org/en/jazzy/Installation/Ubuntu-Install-Debs.html).
 
-## Diário de desenvolvimento
+```bash
+sudo apt update
+sudo apt install ros-dev-tools ros-jazzy-rosidl-default-generators python3-pygame
+```
+
+Com os pacotes instalados, compilei o projeto assim:
+
+```bash
+git clone https://github.com/FeLisak/culling_games.git
+cd culling_games
+source /opt/ros/jazzy/setup.bash
+colcon build
+```
+
+Antes de rodar os testes, use `source install/setup.bash` na raiz do
+projeto. Se abrir outro terminal, rode o mesmo comando nele.
+
+## Devlog
 
 ### Lendo o mapa
 
-A primeira coisa foi entender o que o simulador devolve. O `/get_map`
-entrega uma lista com todas as células. Com a largura do mapa, o script
-descobre a linha e a coluna de cada item. Daí saem a posição do robô,
-a posição do alvo e as células por onde ele pode passar.
+Comecei olhando o que vinha do `/get_map`. A resposta traz as dimensões
+do mapa e todas as células em uma lista. Para procurar as vizinhas, eu
+precisava saber a linha e a coluna. Usei a largura do mapa para fazer
+essa conta e guardar a posição do robô, a do alvo e as células livres.
 
 ### Encontrando o menor caminho
 
@@ -53,14 +61,12 @@ primeiro, o script inverte a lista antes de executar a rota.
 
 ### Fazendo o robô andar
 
-Com a rota pronta, o script usa `/move_command` para enviar um passo por
-vez. A primeira versão esperava pelo serviço a cada chamada. Ficou mais
-simples esperar pelos serviços no começo, conferir se cada comando foi
-aceito e comparar a posição final com a do alvo.
-
-### Deixando o código mais fácil de ler
-
-Cada função tem um comentário curto em português explicando seu papel.
+Depois de montar a rota, faltava saber se o simulador ia executar os
+mesmos passos. Liguei a lista de movimentos ao `/move_command`, um
+comando por vez. Na primeira versão, a espera pelo serviço acontecia
+a cada chamada. Passei essa espera para o início e mantive duas
+conferências durante o teste: se o simulador aceitou cada comando e
+se a última posição era a do alvo.
 
 ### Testando com a janela aberta
 
@@ -81,11 +87,38 @@ em 48 movimentos. Na última imagem, o robô azul ocupa a célula do alvo.
 | --- | --- | --- |
 | ![Robô azul na origem e alvo vermelho no labirinto](docs/prints/10-inicio.png) | ![Robô azul no corredor após 24 movimentos](docs/prints/10-percurso.png) | ![Robô azul na célula do alvo após 48 movimentos](docs/prints/10-chegada.png) |
 
+### Guardando o resultado
+
+Só ver o robô chegar deixava uma dúvida para a próxima etapa. Como
+comparar o caminho depois que o robô montar o próprio mapa? A solução foi
+salvar a origem, o alvo e os movimentos em JSON após confirmar a chegada.
+No `10.csv`, o arquivo registrou os 48 passos até `(14, 14)`.
+
+Chegar ao alvo no `10.csv` mostrava que a rota funcionava naquele
+labirinto. Para conferir o tamanho das rotas nos 11 mapas, usei uma
+segunda busca que parte do alvo e conta as camadas até chegar à origem.
+A distância bateu em todos os mapas, e a conferência no CSV mostrou
+que os passos ficavam nas células transitáveis. Também testei com
+um alvo isolado para ver se a busca conseguia indicar que não havia rota.
+
+### Organizando a entrega
+
+Quando abri o projeto inteiro no VS Code, foi difícil achar de cara onde
+começava a atividade. Por isso, os scripts e as instruções ficaram em
+`solucao/`. A Parte 1 passou a rodar com `python3` depois de carregar o
+ambiente do simulador. O novo comando foi testado de novo no `10.csv` e
+gerou a mesma rota e o JSON.
+
+### Escolhendo o mapa no terminal
+
+Para trocar de mapa, eu precisava abrir o simulador em um terminal e
+rodar a busca em outro. Preferi colocar a escolha num menu. Ele lista os
+CSV que o simulador já tem instalados, então dá para testar outro mapa
+sem decorar o nome do arquivo.
+
 ### Como testar a Parte 1
 
-Com o ROS 2 carregado, rode `colcon build` na raiz do repositório para
-compilar o workspace pela primeira vez. Depois, a cada novo terminal,
-carregue o workspace e abra o menu:
+Depois de compilar o workspace, abra o menu na raiz do repositório:
 
 ```bash
 source install/setup.bash
@@ -107,37 +140,76 @@ pausa de 0,125 segundo entre os passos. Após confirmar a chegada, o script
 grava a origem, o alvo, a quantidade de movimentos e a sequência de comandos
 em `rota.json`. As coordenadas seguem a ordem `[linha, coluna]`, começando
 em zero. O arquivo pode ser usado na comparação com o mapa da Parte 2.
+O terminal mostra o tamanho do mapa, a contagem de células transitáveis
+e paredes, e a posição do robô depois de cada movimento.
 
-A busca em largura (BFS) usa uma fila para explorar as células por distância
-crescente e guarda o movimento usado na primeira visita a cada célula. Como
-cada movimento ortogonal custa um passo, a primeira rota encontrada até o
-alvo tem comprimento mínimo. Para uma grade de `L` linhas e `C` colunas, tempo
-e memória são `O(L × C)` no pior caso.
+### Explorando com os sensores
 
-### Guardando o resultado
+Quando passei para a Parte 2, precisei juntar leituras feitas em lugares
+diferentes. Se eu guardasse só “parede à esquerda”, essa informação
+perderia o sentido assim que o robô saísse dali. Usei a posição inicial
+como `(0, 0)` e fui somando os deslocamentos a cada passo. Assim, consigo
+guardar a posição de cada célula observada. Registrei as quatro direções
+em que o robô anda e deixei fora do JSON aquilo que ainda não foi visto.
 
-Só ver o robô chegar deixava uma dúvida para a próxima etapa. Como
-comparar o caminho depois que o robô montar o próprio mapa? A solução foi
-salvar a origem, o alvo e os movimentos em JSON após confirmar a chegada.
-No `10.csv`, o arquivo registrou os 48 passos até `(14, 14)`.
+Escolhi busca em profundidade (DFS) porque dá para seguir um corredor
+e voltar pelo mesmo caminho quando acabam as opções. A lista de passos
+guarda como voltar, e o conjunto de células visitadas evita escolher
+uma célula já explorada como próximo avanço. Quando a lista fica vazia
+e acabam as opções, o robô está de volta ao início.
 
-Também foi feita uma conferência nos 11 mapas. Uma segunda busca partiu
-do alvo e contou quantas camadas precisava percorrer até a origem. Essa
-distância bateu com o tamanho da rota em todos eles. Cada passo também
-foi conferido no CSV. Num caso separado, com o alvo isolado, a busca
-informou que não havia caminho.
+Entrar no alvo encerra a rodada. Por isso, deixei o robô registrar o
+alvo assim que o sensor o enxergasse e só entrar nele na reprodução.
+As áreas que só seriam acessíveis passando pelo alvo podem continuar
+desconhecidas, já que a rota que estamos conferindo termina ali.
 
-### Organizando a entrega
+### Conferindo o mapa construído
 
-Quando abri o projeto inteiro no VS Code, foi difícil achar de cara onde
-começava a atividade. Por isso, os scripts e as instruções ficaram em
-`solucao/`. A Parte 1 passou a rodar com `python3` depois de carregar o
-ambiente do simulador. O novo comando foi testado de novo no `10.csv` e
-gerou a mesma rota e o JSON.
+Só salvar o mapa deixava uma dúvida. Como mostrar que ele já era
+suficiente para repetir o caminho? Primeiro, conferi se todos os passos
+de `rota.json` passavam por células observadas e transitáveis. Depois,
+usei a mesma BFS da Parte 1 para comparar o número de passos. Essa
+comparação também funciona se o mapa tiver dois caminhos mínimos
+diferentes. Por fim, mandei o robô executar a sequência que estava salva.
 
-### Escolhendo o mapa no terminal
+No teste com a janela aberta em `10.csv`, o robô fez **780 movimentos de
+exploração**, voltou à origem `(1, 1)` e registrou **828 células** no mapa.
+Foram 391 células livres, 436 paredes e um alvo. Das 841 células da grade,
+13 ficaram desconhecidas.
 
-Até aqui, o teste usava dois terminais e o nome do mapa ia no comando do
-simulador. O menu passou a mostrar os CSV disponíveis e a abrir o mapa
-escolhido antes de iniciar a mesma busca. Assim dá para repetir o teste
-com outro labirinto a partir de um comando.
+![Mapa observado com a rota de 48 passos em azul e as células desconhecidas em amarelo](docs/prints/10-mapa-observado.png)
+
+O total de 828 células dizia quanto o robô tinha visto. Para descobrir
+onde estavam as 13 que ficaram de fora, montei a imagem com `mapa.json`
+e desenhei por cima os passos de `rota.json`. O amarelo marca as células
+desconhecidas. A linha azul mostra a rota, do ponto verde ao vermelho.
+
+No mapa construído, a BFS encontrou a mesma distância da Parte 1.
+O robô repetiu os **48 movimentos** e chegou em `(14, 14)`. Usei o CSV
+após a execução para conferir o que os sensores tinham registrado.
+A lógica de exploração também foi conferida nos 11 mapas com leituras
+de sensores simuladas.
+
+### Como testar a Parte 2
+
+Primeiro, rode a Parte 1 no mapa escolhido para gerar `rota.json`. Feche
+a janela quando o robô chegar. Depois, abra o mesmo mapa novamente na
+posição inicial. Para repetir o teste com `10.csv`, use os comandos
+abaixo em dois terminais com o workspace carregado, a partir da raiz:
+
+```bash
+ros2 run cg maze --map 10.csv
+```
+
+```bash
+python3 solucao/maze_mapping.py
+```
+
+O script salva `mapa.json` com a origem e as células observadas. Cada
+célula tem linha e coluna relativas à origem e um valor `f` (livre),
+`b` (parede) ou `t` (alvo). Antes de mover o robô até o alvo, o script
+confere cada passo de `rota.json` no mapa construído e usa a BFS para
+verificar se o comprimento continua mínimo. Por fim, executa exatamente
+os comandos salvos na Parte 1 e confirma a chegada.
+O terminal mostra a contagem de células observadas por tipo, o total de
+movimentos da exploração e a posição do robô a cada passo da reprodução.
